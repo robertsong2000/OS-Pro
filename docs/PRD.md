@@ -13,7 +13,7 @@ This is not a Linux distribution or POSIX-compatible kernel. It is a compact fre
 - Presents an interactive shell prompt.
 - Supports commands for:
   - `help`: show commands.
-  - `ls`, `cat`, `touch`, `write`: validate filesystem behavior.
+  - `ls`, `cat`, `touch`, `write`, `pwd`, `cd`, `mkdir`, `rm`, `echo`, `cp`, `stat`, `tree`: validate directory filesystem behavior.
   - `ps`, `run`, `kill`: validate process-management behavior.
   - `apps`, `exec`: validate ELF metadata loading and userland process creation.
   - `syscall`: validate the `int 0x80` syscall trap path.

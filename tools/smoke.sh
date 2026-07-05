@@ -9,7 +9,19 @@ rm -f "$OUT"
 {
   sleep 1
   printf 'help\n'
+  printf 'pwd\n'
   printf 'ls\n'
+  printf 'mkdir projects\n'
+  printf 'cd projects\n'
+  printf 'pwd\n'
+  printf 'echo kernel-notes > readme.txt\n'
+  printf 'cat readme.txt\n'
+  printf 'cp readme.txt copy.txt\n'
+  printf 'stat copy.txt\n'
+  printf 'tree /\n'
+  printf 'cd ..\n'
+  printf 'rm projects/copy.txt\n'
+  printf 'ls projects\n'
   printf 'cat welcome.txt\n'
   printf 'touch demo.txt\n'
   printf 'write demo.txt hello-from-shell\n'
@@ -38,6 +50,10 @@ fi
 grep -q "os_proto kernel starting" "$OUT"
 grep -q "Type 'help' for commands." "$OUT"
 grep -q "welcome.txt" "$OUT"
+grep -q "/projects" "$OUT"
+grep -q "kernel-notes" "$OUT"
+grep -q "file copy.txt size=12" "$OUT"
+grep -q "projects/" "$OUT"
 grep -q "hello-from-shell" "$OUT"
 grep -q "spawned pid" "$OUT"
 grep -q "PID  MODE" "$OUT"

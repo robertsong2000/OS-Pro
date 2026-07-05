@@ -25,6 +25,15 @@ Useful shell commands:
 ```text
 help
 ls
+pwd
+mkdir projects
+cd projects
+echo kernel-notes > readme.txt
+cat readme.txt
+cp readme.txt copy.txt
+stat copy.txt
+tree /
+rm copy.txt
 cat welcome.txt
 touch demo.txt
 write demo.txt hello

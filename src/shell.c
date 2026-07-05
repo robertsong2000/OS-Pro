@@ -12,6 +12,8 @@
 #include "userland.h"
 #include "io.h"
 
+static int cwd;
+
 static u32 parse_u32(const char *s) {
     u32 value = 0;
     while (*s >= '0' && *s <= '9') {
@@ -25,9 +27,17 @@ static void print_help(void) {
     console_writeln("Commands:");
     console_writeln("  help                 show this help");
     console_writeln("  ls                   list RAM filesystem files");
+    console_writeln("  pwd                  print current directory");
+    console_writeln("  cd <dir>             change directory");
+    console_writeln("  mkdir <dir>          create a directory");
+    console_writeln("  rm <path>            remove a file or directory tree");
     console_writeln("  cat <name>           print a file");
     console_writeln("  touch <name>         create an empty file");
     console_writeln("  write <name> <text>  overwrite or create a file");
+    console_writeln("  echo <text> [> file] print text or write it to a file");
+    console_writeln("  cp <src> <dst>       copy a file");
+    console_writeln("  stat <path>          show file or directory metadata");
+    console_writeln("  tree [path]          print a directory tree");
     console_writeln("  ps                   list kernel tasks");
     console_writeln("  run <name>           create a demo task");
     console_writeln("  kill <pid>           mark a task zombie");
@@ -51,9 +61,39 @@ static void command_write(char *cursor) {
         console_writeln("usage: write <name> <text>");
         return;
     }
-    int rc = fs_write(name, data);
+    int rc = fs_write_at(cwd, name, data);
     if (rc == 0) console_writeln("ok");
     else console_writeln("write failed");
+}
+
+static void command_echo(char *cursor) {
+    char *redir = NULL;
+    for (char *p = cursor; *p; p++) {
+        if (*p == '>' && (p == cursor || p[-1] == ' ') && (p[1] == ' ' || p[1] == 0)) {
+            *p = 0;
+            redir = p + 1;
+            break;
+        }
+    }
+    char *text = skip_spaces(cursor);
+    if (redir) {
+        char *end = text + strlen(text);
+        while (end > text && (end[-1] == ' ' || end[-1] == '\t')) {
+            *--end = 0;
+        }
+    }
+    if (redir) {
+        char *path = skip_spaces(redir);
+        if (!*path) {
+            console_writeln("usage: echo <text> > <file>");
+            return;
+        }
+        int rc = fs_write_at(cwd, path, text);
+        if (rc == 0) console_writeln("ok");
+        else console_writeln("echo write failed");
+    } else {
+        console_writeln(text);
+    }
 }
 
 static void dispatch(char *line) {
@@ -64,14 +104,46 @@ static void dispatch(char *line) {
     if (strcmp(cmd, "help") == 0) {
         print_help();
     } else if (strcmp(cmd, "ls") == 0) {
-        fs_list();
+        char *path = next_token(&cursor);
+        fs_list_at(cwd, path);
+    } else if (strcmp(cmd, "pwd") == 0) {
+        char path[128];
+        fs_pwd(cwd, path, sizeof(path));
+        console_writeln(path);
+    } else if (strcmp(cmd, "cd") == 0) {
+        char *path = next_token(&cursor);
+        if (!path) {
+            console_writeln("usage: cd <dir>");
+            return;
+        }
+        int next = fs_chdir(cwd, path);
+        if (next >= 0) cwd = next;
+        else console_writeln("directory not found");
+    } else if (strcmp(cmd, "mkdir") == 0) {
+        char *path = next_token(&cursor);
+        if (!path) {
+            console_writeln("usage: mkdir <dir>");
+            return;
+        }
+        int rc = fs_mkdir_at(cwd, path);
+        if (rc == 0) console_writeln("ok");
+        else console_writeln("mkdir failed");
+    } else if (strcmp(cmd, "rm") == 0) {
+        char *path = next_token(&cursor);
+        if (!path) {
+            console_writeln("usage: rm <path>");
+            return;
+        }
+        int rc = fs_remove_at(cwd, path);
+        if (rc == 0) console_writeln("ok");
+        else console_writeln("rm failed");
     } else if (strcmp(cmd, "cat") == 0) {
         char *name = next_token(&cursor);
         if (!name) {
             console_writeln("usage: cat <name>");
             return;
         }
-        const char *data = fs_read(name);
+        const char *data = fs_read_at(cwd, name);
         if (data) console_writeln(data);
         else console_writeln("file not found");
     } else if (strcmp(cmd, "touch") == 0) {
@@ -80,11 +152,30 @@ static void dispatch(char *line) {
             console_writeln("usage: touch <name>");
             return;
         }
-        int rc = fs_create(name);
+        int rc = fs_create_at(cwd, name);
         if (rc == 0) console_writeln("ok");
         else console_writeln("touch failed");
     } else if (strcmp(cmd, "write") == 0) {
         command_write(cursor);
+    } else if (strcmp(cmd, "echo") == 0) {
+        command_echo(cursor);
+    } else if (strcmp(cmd, "cp") == 0) {
+        char *src = next_token(&cursor);
+        char *dst = next_token(&cursor);
+        if (!src || !dst) {
+            console_writeln("usage: cp <src> <dst>");
+            return;
+        }
+        int rc = fs_copy_at(cwd, src, dst);
+        if (rc == 0) console_writeln("ok");
+        else console_writeln("cp failed");
+    } else if (strcmp(cmd, "stat") == 0) {
+        char *path = next_token(&cursor);
+        if (!path) path = ".";
+        if (fs_stat_at(cwd, path) != 0) console_writeln("stat failed");
+    } else if (strcmp(cmd, "tree") == 0) {
+        char *path = next_token(&cursor);
+        fs_tree_at(cwd, path);
     } else if (strcmp(cmd, "ps") == 0) {
         process_list();
     } else if (strcmp(cmd, "run") == 0) {
@@ -169,13 +260,18 @@ static void dispatch(char *line) {
 }
 
 void shell_init(void) {
+    cwd = fs_root();
     console_writeln("Type 'help' for commands.");
 }
 
 void shell_run(void) {
     char line[160];
+    char path[128];
     for (;;) {
-        console_write("os> ");
+        fs_pwd(cwd, path, sizeof(path));
+        console_write("os:");
+        console_write(path);
+        console_write("> ");
         keyboard_getline(line, sizeof(line));
         dispatch(line);
     }

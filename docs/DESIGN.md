@@ -46,7 +46,7 @@ Startup sequence:
 
 ### Filesystem
 
-`fs.c` is a fixed-size RAM filesystem with file metadata and byte content. It supports listing, creating, reading, overwriting, and syncing metadata to a RAM block-device backend.
+`fs.c` is a fixed-size directory filesystem with in-memory nodes, parent links, file data, and path resolution for absolute and relative paths. It supports listing, creating, reading, overwriting, removing, copying, stat, tree traversal, current-directory navigation, and syncing metadata to a RAM block-device backend.
 
 ### Block Device
 
